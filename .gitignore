@@ -1,0 +1,13 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+env/
+.env
+
+# GCP / Creds
+key.json
+.gcloudignore
+
+# OS
+.DS_Store

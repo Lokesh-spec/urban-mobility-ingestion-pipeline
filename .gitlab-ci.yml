@@ -1,0 +1,70 @@
+stages:
+  - deploy
+
+.deploy_template: &deploy_template
+  image: google/cloud-sdk:slim
+  # 1. ADD THIS SECTION TO USE YOUR LOCAL RUNNER
+  tags:
+    - macbook-runner 
+  before_script:
+    - echo "$GCP_SA_KEY_B64" | base64 -d > key.json
+    - gcloud auth activate-service-account --key-file=key.json
+    - gcloud config set project urban-transportation-analytics
+    - gcloud config set run/region us-central1
+
+# ---------------- DEV ----------------
+deploy_dev:
+  stage: deploy
+  <<: *deploy_template
+  script:
+    - |
+      gcloud functions deploy urban-mobility-ingestion-fn-dev \
+        --gen2 \
+        --runtime=python311 \
+        --region=us-central1 \
+        --source=. \
+        --entry-point=ingest_to_bq \
+        --trigger-event-filters="type=google.cloud.storage.object.v1.finalized" \
+        --trigger-event-filters="bucket=urban-mobility-raw-dev-us1" \
+        --service-account=urban-mobility-fn-sa@urban-transportation-analytics.iam.gserviceaccount.com \
+        --set-env-vars=PROJECT_ID=urban-transportation-analytics,DATASET_ID=raw_urban_mobility_dev,TABLE_ID=taxi_trips_raw
+  only:
+    - develop
+
+# ---------------- STAGING ----------------
+deploy_staging:
+  stage: deploy
+  <<: *deploy_template
+  script:
+    - |
+      gcloud functions deploy urban-mobility-ingestion-fn-staging \
+        --gen2 \
+        --runtime=python311 \
+        --region=us-central1 \
+        --source=. \
+        --entry-point=ingest_to_bq \
+        --trigger-event-filters="type=google.cloud.storage.object.v1.finalized" \
+        --trigger-event-filters="bucket=urban-mobility-raw-staging-us1" \
+        --service-account=urban-mobility-fn-sa@urban-transportation-analytics.iam.gserviceaccount.com \
+        --set-env-vars=PROJECT_ID=urban-transportation-analytics,DATASET_ID=raw_urban_mobility_staging,TABLE_ID=taxi_trips_raw
+  only:
+    - staging
+
+# ---------------- PROD ----------------
+deploy_prod:
+  stage: deploy
+  <<: *deploy_template
+  script:
+    - |
+      gcloud functions deploy urban-mobility-ingestion-fn \
+        --gen2 \
+        --runtime=python311 \
+        --region=us-central1 \
+        --source=. \
+        --entry-point=ingest_to_bq \
+        --trigger-event-filters="type=google.cloud.storage.object.v1.finalized" \
+        --trigger-event-filters="bucket=urban-mobility-raw-prod-us1" \
+        --service-account=urban-mobility-fn-sa@urban-transportation-analytics.iam.gserviceaccount.com \
+        --set-env-vars=PROJECT_ID=urban-transportation-analytics,DATASET_ID=raw_urban_mobility_prod,TABLE_ID=taxi_trips_raw
+  only:
+    - main
